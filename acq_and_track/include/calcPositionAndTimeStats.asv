@@ -1,0 +1,62 @@
+function [timeStat] = calcPositionAndTimeStats(roverNED,truthNED)
+% roverNED = [x,3] position vector
+% truthNED = [x,3] position vector
+
+    roverNEDmag = vecnorm(roverNED,2,2);
+    truthNEDmag = vecnorm(truthNED,2,2);
+    
+    twoCounter = 1;
+    fiveCounter = 1;
+    tenCounter = 1;
+    twoVect = NaN;
+    fiveVect = NaN;
+    tenVect = NaN;
+
+    for k = 1:length(roverNEDmag)
+    
+        if (truthNEDmag(k)-roverNEDmag(k)) <= 2
+    
+            if k <= length(truthNED)-4
+                if mean((truthNEDmag(k+1:k+4)-roverNEDmag(k+1:k+4)) <= 2) == 1
+                    % the next 3 measurements are also w/in 2
+                    twoVect(twoCounter) = k;
+                    twoCounter = twoCounter + 1;
+                end
+            end
+    
+            
+    
+        elseif (truthNEDmag(k)-roverNEDmag(k)) <= 5
+    
+            if k <= length(truthNED)-4
+                if mean((truthNEDmag(k+1:k+4)-roverNEDmag(k+1:k+4)) <= 5) == 1
+                    % the next 3 measurements are also w/in 5
+                    fiveVect(fiveCounter) = k;
+                    fiveCounter = fiveCounter + 1;
+                end
+            end
+    
+            
+    
+        elseif (truthNEDmag(k)-roverNEDmag(k)) <= 10
+    
+            if k <= length(truthNED)-4
+                if mean((truthNEDmag(k+1:k+4)-roverNEDmag(k+1:k+4)) <= 10) == 1
+                    % the next 3 measurements are also w/in 10
+                    tenVect(tenCounter) = k;
+                    tenCounter = tenCounter + 1;
+                end
+            end
+    
+            
+    
+        end
+    
+    end
+
+    twoMinTime = min(twoVect)*20;
+    fiveMin = min(fiveVect);
+    tenMin = min(tenVect);
+
+
+end
