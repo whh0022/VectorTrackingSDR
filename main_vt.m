@@ -106,6 +106,8 @@ settings.T_periods    = 300;
 settings.skip_seconds = 41;
 settings.T            = 0.02;
 
+settings.dynamic_model = "constant_velocity";
+
 settings.samples_per_code = settings.fs*settings.T;
 
 settings.use_cn0_correlators = false;
@@ -124,6 +126,17 @@ fid = fopen(sprintf('%s',settings.file_name));
 fseek(fid,settings.skip_seconds*4*settings.fs,"bof");
 ch = length(track_results);
 
+
+if settings.dynamic_model == "constant_velocity"
+    pos_indices = (1:2:5);
+    vel_indices = (2:2:6);
+elseif settings.dynamic_model == "constant_acceleration"
+    pos_indices = (1:3:7);
+    vel_indices = (2:3:8);
+else
+    error("Incorrect Dynamic Model")
+end
+
 % [track_results] = initializeVectorTrackingParameters(settings,base);
 % [track_results] = initializeVectorTrackingParametersRegular(settings,track_results,nav_results);
 
@@ -132,78 +145,14 @@ T    = settings.T;
 h0   = 2e-21;
 h2   = 3e-24;
 
-% define A matrix - constant acceleration
-Ab = [0,1;
-      0,0];
-Ax = [0,1,0;
-      0,0,1;
-      0,0,0];
-Ay = [0,1,0;
-      0,0,1;
-      0,0,0];
-Az = [0,1,0;
-      0,0,1;
-      0,0,0];
 
-A = blkdiag(Ax,Ay,Az,Ab);
-A = expm(A*T);
-
-% define Q matrix - constant acceleration
-qx = 1;
-qy = 1;
-qz = 1;
-qd = 2e-19;
-
-z3  = zeros(3);
-z23 = zeros(2,3);
-z32 = zeros(3,2);
-
-Qx = qx.*[T^5/20   T^4/8   T^3/6;
-          T^4/8    T^3/3   T^2/2;
-          T^3/6    T^2/2   T    ];
-
-Qy = qy.*[T^5/20   T^4/8   T^3/6;
-          T^4/8    T^3/3   T^2/2;
-          T^3/6    T^2/2   T    ];
-
-Qz = qz.*[T^5/20   T^4/8   T^3/6;
-          T^4/8    T^3/3   T^2/2;
-          T^3/6    T^2/2   T    ];
-
-Qclk = [qd*T^3/3   qd*T^2/2;
-        qd*T^2/2   qd*T    ];
-
-Q = [Qx   z3   z3   z32;
-     z3   Qy   z3   z32;
-     z3   z3   Qz   z32;
-     z23  z23  z23  Qclk];
-
-% Q = Q .* 100;
-    
-% define state covariance matrix
-varPos   = 1^2;
-varVel   = 0.1^2;
-varAcc   = 0.01^2;
-varBias  = 1^2;
-varDrift = 0.1^2;
-% P = diag([100^2 10^2, 1^2, 100^2, 10^2, 1^2, 100^2, 10^2, 1^2, 10^2, 0.1^2]);
-P = diag([varPos, varVel, varAcc, varPos, varVel, varAcc, varPos, varVel,varAcc, varBias, varDrift]);
-% P = Q;
+[A,Q,P,X] = initializeKalmanMatrices(settings,nav_results);
 
 
 
-% initialize vector variables
-% X = nav_results.Xu_save(:,end);
-X = zeros(11,1);
-X(1:3) = [nav_results.Xu_save(1:2,end); 0];
-X(4:6) = [nav_results.Xu_save(3:4,end); 0];
-X(7:9) = [nav_results.Xu_save(5:6,end); 0];
-X(10:11) = nav_results.Xu_save(7:8,end);
-X(1:3:7) = nav_results.avgECEF;
-% X(1:2:5) = [roverTruth.xECEF(end) roverTruth.yECEF(end) roverTruth.zECEF(end)];
-% mriLLA = [32.5862788968 -85.494375531676 194.811922722];
-% mriECEF = lla2ecef(mriLLA);
-% X(1:2:5) = mriECEF;
+
+
+
 [doppler,codeError,dopplerError,rawPseudoranges,Fcode,deltaTime,O] = deal(zeros(ch,1));
 I = ones(ch,1);
 
@@ -238,9 +187,10 @@ lastCommonSampleNumber = track_results(1).lastCommonSampleNumber;
 % bitTransitionMS = [6 18 14 19 12 8 15 20 15 9]+2;
 % bitTransitionMS = [8 20 16 21 14 10 17 22 17 11];
 % bitTransitionMS = [8 0 16 1 14 10 17 2 17 11];
-bitTransitionMS = [8 0 16 1 14 10 17 2 17 11];
+% bitTransitionMS = [8 0 16 1 14 10 17 2 17 11];
+% bitTransitionMS = [7 19 15 0 13 9 16 1 16 11];
 
-% bitTransitionMS = mod(nav_results.preambleLocations,20)-2;
+bitTransitionMS = mod(nav_results.preambleLocations,20)-2;
 % bitTransitionMS = 8;
 
 % fprintf('\n Bit Transition \n')
@@ -254,6 +204,29 @@ loopClosureSampleNumber = nav_results.startingSampleNumber;
 for SV = 1:ch
 
     track_results(SV).epoch_iter = track_results(SV).epoch_iter - 1;
+
+    track_results(SV).Pc = 0;
+    track_results(SV).Pn = 0;
+
+    track_results(SV).M2_filt = 0;
+    track_results(SV).M4_filt = 0;
+
+    % this is to correlate the fraction of the nav bit from the last however many IP bits at the end of scalar
+    test_IP = track_results(SV).IP(track_results(SV).epoch_iter-((20-bitTransitionMS(SV))-2):track_results(SV).epoch_iter);
+    % test_IP(test_IP>1) = 1;
+    % test_IP(test_IP<1) = -1;
+    track_results(SV).IP_temp = track_results(SV).IP_temp + sum(test_IP);
+
+    % disp(test_IP)
+
+    test_QP = track_results(SV).QP(track_results(SV).epoch_iter-((20-bitTransitionMS(SV))-2):track_results(SV).epoch_iter);
+    % test_QP(test_QP>1) = 1;
+    % test_QP(test_QP<1) = -1;
+    track_results(SV).QP_temp = track_results(SV).QP_temp + sum(test_QP);
+    % fprintf('QP_temp : \n\n', track_results(SV).QP_temp)
+    % disp(test_QP)
+
+    % fprintf('\n\n')
 
     extraSamples(SV)                 = lastCommonSampleNumber - nav_results.lastAbsLoopSample(SV);
 
@@ -272,7 +245,7 @@ for SV = 1:ch
     loopClosureSampleNumber(SV) = loopClosureSampleNumber(SV) + ceil((settings.Lc*20-track_results(SV).rem_code_phase(end))*track_results(SV).samples_per_chip);
 
 
-    target_pred_sample_end = nav_results.lastAbsLoopSample(SV) + ceil((settings.Lc*settings.T*1000-track_results(SV).rem_code_phase(end))*track_results(SV).samples_per_chip);
+    target_pred_sample_end(SV) = nav_results.lastAbsLoopSample(SV) + ceil((settings.Lc*settings.T*1000-track_results(SV).rem_code_phase(end))*track_results(SV).samples_per_chip);
 
     track_results(SV).pred_sample_end      = lastCommonSampleNumber + (track_results(SV).code_idx_end - track_results(SV).code_idx_start) + 1;
     track_results(SV).half_pred_sample_end = track_results(SV).pred_sample_end - floor(settings.fs*settings.T/2);
@@ -334,6 +307,14 @@ for epoch = 1:settings.T_periods
         R = diag([0.00000001*ones(10,1); 0.00000001*ones(10,1)]) .* R;
     end
 
+    % if epoch > 1
+    %     R = diag([0.0000001*ones(10,1); 0.0000001*ones(10,1)]) .* R;       % sees good data bits on last channel
+    % end
+
+    % if epoch > 1
+    %     R = diag([0.00001*ones(10,1); 0.00001*ones(10,1)]) .* R;
+    % end
+
     deltaSample  = common_sample_number - loopClosureSampleNumber;
     deltaTime    = (deltaSample / settings.fs);
     transmitTime = TOWms + (ms20_count/1000) + deltaTime;
@@ -347,7 +328,7 @@ for epoch = 1:settings.T_periods
     [posSV, velSV, clkBiasSV] = gpsL1satellitePos(nav_results.ephem,0,rawPseudoranges,receiveTime);
     correctedPseudoranges = rawPseudoranges+clkBiasSV'*settings.c;
 
-    % receiveTime = receiveTime - X(10)/settings.c;
+    % receiveTime = receiveTime - X(7)/settings.c;
 
     % [X1, raim_stat1] = getReceiverPos(posSV',rawPseudoranges);
     % disp(ecef2lla(X1(1:3)'))
@@ -357,57 +338,68 @@ for epoch = 1:settings.T_periods
     % process update (propagate time)
     % if epoch > 1
     X = A*X;
+    % end
     P = A*P*A'+Q;
     % end
 
-    % % line of sight vector
-    % los = sqrt((posSV(:,1)-X(1)).^2 + (posSV(:,2)-X(3)).^2 + (posSV(:,3)-X(5)).^2);
-    % ux = (posSV(:,1) - X(1))./los;
-    % uy = (posSV(:,2) - X(3))./los;
-    % uz = (posSV(:,3) - X(5))./los;
-    % 
-    % % estimate pseudorange and pseudorange rates
-    % estPseudoranges = los + X(7) - settings.c*clkBiasSV';
-    % estPseudorangeRates = ux.*(velSV(:,1)-X(2)) + uy.*(velSV(:,2)-X(4)) + uz.*(velSV(:,3)-X(6)) + X(8);
+    if settings.dynamic_model == "constant_velocity"
+        % line of sight vector
+        los = sqrt((posSV(:,1)-X(1)).^2 + (posSV(:,2)-X(3)).^2 + (posSV(:,3)-X(5)).^2);
+        ux = (posSV(:,1) - X(1))./los;
+        uy = (posSV(:,2) - X(3))./los;
+        uz = (posSV(:,3) - X(5))./los;
 
+        % estimate pseudorange and pseudorange rates
+        estPseudoranges = los + X(7) - settings.c*clkBiasSV';
+        estPseudorangeRates = ux.*(velSV(:,1)-X(2)) + uy.*(velSV(:,2)-X(4)) + uz.*(velSV(:,3)-X(6)) + X(8);
+
+        H = [-ux, O, -uy, O, -uz, O, I, O; O , -ux, O, -uy, O, -uz, O, I];
+
+    elseif settings.dynamic_model == "constant_acceleration"
     % line of sight vector
-    los = sqrt((posSV(:,1)-X(1)).^2 + (posSV(:,2)-X(4)).^2 + (posSV(:,3)-X(7)).^2);
-    ux = (posSV(:,1) - X(1))./los;
-    uy = (posSV(:,2) - X(4))./los;
-    uz = (posSV(:,3) - X(7))./los;
+        los = sqrt((posSV(:,1)-X(1)).^2 + (posSV(:,2)-X(4)).^2 + (posSV(:,3)-X(7)).^2);
+        ux = (posSV(:,1) - X(1))./los;
+        uy = (posSV(:,2) - X(4))./los;
+        uz = (posSV(:,3) - X(7))./los;
 
-    % estimate pseudorange and pseudorange rates
-    estPseudoranges = los + X(10) - settings.c*clkBiasSV';
-    estPseudorangeRates = ux.*(velSV(:,1)-X(2)) + uy.*(velSV(:,2)-X(5)) + uz.*(velSV(:,3)-X(8)) + X(11);
+        % estimate pseudorange and pseudorange rates
+        estPseudoranges = los + X(10) - settings.c*clkBiasSV';
+        estPseudorangeRates = ux.*(velSV(:,1)-X(2)) + uy.*(velSV(:,2)-X(5)) + uz.*(velSV(:,3)-X(8)) + X(11);
+
+         H = [-ux, O, O, -uy, O, O, -uz, O, O, I, O; O, -ux, O, O, -uy, O, O, -uz, O, O, I];
+    end
 
     % update H
     % H = [-ux, O, -uy, O, -uz, O, I, O; O , -ux, O, -uy, O, -uz, O, I];
-    H = [-ux, O, O, -uy, O, O, -uz, O, O, I, O; O, -ux, O, O, -uy, O, O, -uz, O, O, I];
+    % H = [-ux, O, O, -uy, O, O, -uz, O, O, I, O; O, -ux, O, O, -uy, O, O, -uz, O, O, I];
 
     % update Y (residuals / innovation)
     delPseudoranges = rawPseudoranges - estPseudoranges;
     delPseudorangeRates = rawPseudorangeRates - estPseudorangeRates;
     Y = [-settings.chip_width*codeError + delPseudoranges; -(settings.wave_length)*dopplerError + delPseudorangeRates];            % innovation matrix
-    % Y = [settings.chip_width*codeError; -(settings.wave_length)*dopplerError];                                                   % innovation matrix
+    % Y = [-settings.chip_width*codeError; -(settings.wave_length)*dopplerError];                                                   % innovation matrix
 
     % measurement update (correct)
     S = (H*P*H'+R);
     L = P*H'*(S^(-1));
     X = X + L*Y;
-    P = (eye(11)-L*H)*P;
+    P = (eye(length(X))-L*H)*P;
     % X = X + L*(Y-H*X);
-    % P = (eye(11)-L*H)*P;
+
+    % receiveTime = receiveTime - X(7)/settings.c;
 
     % ~~~~~ propagate time and predict ~~~~~ %
     % [track_results,~,doppler]   = VFLL(settings,track_results,nav_results.ephem,X,A,receiveTime,transmitTime,posSV,velSV,clkBiasSV',estPseudoranges);
-    % [track_results,~,Fcode]     = VDLL(settings,track_results,nav_results.ephem,X,A,receiveTime,transmitTime,posSV,velSV,clkBiasSV,rawPseudoranges,estPseudoranges);
-    % [track_results,Fcode,doppler] = VDFLL(settings,track_results,nav_results.ephem,X,A,receiveTime,codeError,rawPseudoranges,estPseudoranges);
-    % 
-    % % apply vdfll outputs to next tracking loop epoch
-    % for SV = 1:ch
-    %     track_results(SV).code_freq(track_results(SV).epoch_iter+1) = Fcode(SV);
-    %     track_results(SV).dopp_freq(track_results(SV).epoch_iter+1) = doppler(SV);
-    % end
+    % [track_results,~,Fcode]     = VDLL(settings,track_results,nav_results.ephem,X,A,receiveTime,transmitTime,posSV,velSV,clkBiasSV',rawPseudoranges,estPseudoranges);
+    [track_results,Fcode,doppler] = VDFLL(settings,track_results,nav_results.ephem,X,A,receiveTime,codeError,rawPseudoranges,estPseudoranges,correctedPseudoranges);
+
+    % apply vdfll outputs to next tracking loop epoch
+    for SV = 1:ch
+        track_results(SV).code_freq(track_results(SV).epoch_iter+1) = Fcode(SV);
+        track_results(SV).dopp_freq(track_results(SV).epoch_iter+1) = doppler(SV);
+
+        spc_save(SV,epoch) = track_results(SV).samples_per_code;
+    end
 
     % save out variables
     R_sigmas(:,epochIter)          = sqrt(diag(R));
@@ -417,8 +409,8 @@ for epoch = 1:settings.T_periods
     Y_save(:,epochIter)            = Y;
     Y_norm_save(epochIter)         = sqrt(Y'*(S^(-1))*Y);
     X_save(:,epochIter)            = X;
-    lla_save(epochIter,:)          = ecef2lla(X(1:3:7)');
-    vel_save(epochIter,:)          = norm(X(2:3:8));
+    lla_save(epochIter,:)          = ecef2lla(X(pos_indices)');
+    vel_save(epochIter,:)          = norm(X(vel_indices));
     % ned_save(epochIter,:)          = lla2ned(lla_save(epochIter,:),roverTruth.lla_origin,'ellipsoid');
     codeError_save(:,epochIter)    = codeError;
     dopplerError_save(:,epochIter) = dopplerError;
@@ -434,6 +426,62 @@ end
 fprintf('\n\nSkipped %.4f seconds into the file and processed vector tracking for %.4f seconds for a total of %.4f seconds\n\n',settings.skip_seconds,(ftell(fid)/4)/settings.fs,settings.T_periods*settings.T)
 
 fclose(fid);
+
+figure()
+plot(X_save(end-1,:),'.')
+title("clock bias")
+
+% for SV = 1:ch
+%     figure()
+%     plot(diff(track_results(SV).carrier_phase_error),'.')
+% end
+
+for SV = 1:ch
+
+    I_ = track_results(SV).IP(40001:end);
+    Q_ = track_results(SV).QP(40001:end);
+
+    % Ensure column vectors
+    I_ = I_(:);
+    Q_ = Q_(:);
+
+    % Remove low-amplitude points (optional but recommended)
+    mag = sqrt(I_.^2 + Q_.^2);
+    valid = mag > 0.1 * median(mag);  % threshold
+    I_ = I_(valid);
+    Q_ = Q_(valid);
+
+    % Compute carrier phase
+    phi = atan2(Q_, I_);
+
+    % % Unwrap phase
+    % phi_unwrapped = unwrap(phi);
+    % 
+    % % Phase difference
+    % dphi = diff(phi_unwrapped);
+    % 
+    % % Instantaneous residual Doppler
+    % f_res_inst = dphi / (2*pi*T);
+    % 
+    % % Robust mean (median works well)
+    % f_res = median(f_res_inst);
+
+    % ----- NEW CODE -----
+    N = 10;   % number of epochs (10 × 20 ms = 200 ms)
+    
+    phi = unwrap(atan2(Q_, I_));
+    
+    % Multi-epoch phase difference
+    dphi = phi(N+1:end) - phi(1:end-N);
+    
+    % Residual Doppler estimate
+    f_res_inst = dphi / (2*pi*N*T);
+    
+    % Robust mean
+    f_res(SV) = median(f_res_inst);
+
+
+end
 
 %% Statistics and Plotting
 
@@ -465,6 +513,8 @@ figure()
 subplot(3,1,1:2)
 geoplot(nav_results.avgLLA(1),nav_results.avgLLA(2),'bx','MarkerSize',20,'LineWidth',2)
 hold on
+geoplot(settings.mri_truth_lla(1),settings.mri_truth_lla(2),'k*','MarkerSize',20,'LineWidth',2)
+hold on
 geoplot(lla_save(:,1),lla_save(:,2),'x-','Color','red','MarkerSize',10,'LineWidth',2)
 hold on
 geoplot(lla_save(end,1),lla_save(end,2),'x-','Color','cyan','MarkerSize',10,'LineWidth',2)
@@ -472,7 +522,7 @@ hold on
 % geoplot(roverTruth.lla(roverTruthStartIdx:settings.T*1000:roverTruthEndIdx,1),roverTruth.lla(roverTruthStartIdx:settings.T*1000:roverTruthEndIdx,2),'.-','Color','blue','MarkerSize',20,'LineWidth',2)
 % hold on
 % geoplot(roverTruth.lla(roverTruthEndIdx,1),roverTruth.lla(roverTruthEndIdx,2),'.-','Color','green','MarkerSize',20,'LineWidth',2)
-legend('Base Station','Vector Tracking','Last VT Epoch')
+legend('Base Station','MRI Truth','Vector Tracking','Last VT Epoch')
 geobasemap satellite
 
 subplot(3,1,3)

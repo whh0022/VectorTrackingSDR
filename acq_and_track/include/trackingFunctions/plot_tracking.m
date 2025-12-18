@@ -32,11 +32,14 @@ for iter = 1:ch
 
     subplot(3,2,5)
     plot(nonzeros(track_results(iter).CN0))
+    hold on
+    plot(track_results(iter).CN0_m2m4)
     % hold on
     % plot(nonzeros(track_results(iter).CN0_m2m4))
     % plot(track_results(iter).CN0_noise_correlators,'.')
     title('CN0 Estimate')
     ylabel('CN0 (dB-Hz)')
+    legend('original','m2m4')
     % plot(track_results(iter).common_code_phase,'.')
     % title('Common Code Phase')
     % ylabel('CN0 (dB-Hz)')
@@ -49,8 +52,8 @@ for iter = 1:ch
     % ylabel('[Degrees]')
 
     subplot(3,2,6)
-    plot(track_results(iter).rem_code_phase,'.')
-    title('rem code phase')
+    plot(track_results(iter).dopp_freq_error,'.')
+    title('dopp freq error')
     % plot(track_results(iter).phase_lock)
     % title('Phase Lock')
     % ylabel('[Metric]')

@@ -14,7 +14,7 @@ function [track_results] = estimateCN0(settings,track_results,epoch)
     % pll_var = 0.5*tmp .* (1.0 + 0.5*tmp);
     % fll_var = (1.0 ./ (pi .* dt)).^2 .* tmp .* 2.0 .* (1.0 + tmp);
     
-    if track_results.epoch_iter > 1
+    if epoch > 1
         A_new = track_results.IP(track_results.epoch_iter)^2 + track_results.QP(track_results.epoch_iter)^2;
         A_old = track_results.IP(track_results.epoch_iter-1)^2 + track_results.QP(track_results.epoch_iter-1)^2;
 
@@ -58,6 +58,7 @@ function [track_results] = estimateCN0(settings,track_results,epoch)
 
         % M2M4
         alpha = 1e-3;
+        dt = settings.T;
         M2      = track_results.IP(track_results.epoch_iter)^2 + track_results.QP(track_results.epoch_iter)^2;
         M2_filt = track_results.M2_filt;
         M4      = track_results.IP(track_results.epoch_iter)^4 + track_results.QP(track_results.epoch_iter)^4;
@@ -69,14 +70,14 @@ function [track_results] = estimateCN0(settings,track_results,epoch)
         S = sqrt(2*(M2_filt^2) - M4_filt);
         N = abs(M2_filt - S);
         SNR = S / N;
-        track_results.CN0_m2m4(track_results.epoch_iter) = 10*log10(SNR / dt);
+        track_results.CN0_m2m4(track_results.epoch_iter) = real(10*log10(SNR / dt));
 
         track_results.M2_filt = M2_filt;
         track_results.M4_filt = M4_filt;
         
     else
-        track_results.M2_filt = track_results.IP(track_results.epoch_iter)^2 + track_results.QP(track_results.epoch_iter)^2;
-        track_results.M4_filt = track_results.IP(track_results.epoch_iter)^4 + track_results.QP(track_results.epoch_iter)^4;
+        track_results.M2_filt = (track_results.IP(track_results.epoch_iter)*settings.T*1000)^2 + (track_results.QP(track_results.epoch_iter)*settings.T*1000)^2;
+        track_results.M4_filt = (track_results.IP(track_results.epoch_iter)*settings.T*1000)^4 + (track_results.QP(track_results.epoch_iter)*settings.T*1000)^4;
     end
 
 end

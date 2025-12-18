@@ -80,6 +80,29 @@ function [track_results] = get_full_correlation_VEVL(in_stream,settings,track_re
 
     % ~~~~~ CN0 Estimator ~~~~~ %
     [track_results] = estimateCN0(settings,track_results,epoch);
+    % if mod(epoch,5)==0
+    % 
+    %     I_ = track_results.IP(track_results.epoch_iter-4:track_results.epoch_iter);
+    %     Q_ = track_results.QP(track_results.epoch_iter-4:track_results.epoch_iter);
+    % 
+    %     P = I_.^2 + Q_.^2;
+    % 
+    %     Pn = var(diff(I_)) + var(diff(Q_));
+    % 
+    %     M = 50;  % 50 × 20 ms = 1 second
+    % 
+    %     % P_avg  = movmean(P,  M);
+    %     P_avg  = mean(P);
+    %     Pn_avg = movmean(Pn, M);
+    % 
+    %     CN0 = (P_avg - Pn_avg) ./ Pn_avg / settings.T;
+    %     CN0_dBHz = real(10*log10(CN0));
+    % 
+    %     % track
+    % 
+    % 
+    % 
+    % end
 
     % [track_results] = estimate_M2M4_CN0(settings,track_results);
 
@@ -118,8 +141,8 @@ function [track_results] = get_full_correlation_VEVL(in_stream,settings,track_re
         
     % ~~~~~ Filters ~~~~~ %
     % if settings.fll_bn > 0
-        track_results = FLL_PLL_filter(settings,track_results,epoch);
-        track_results = DLL_filter(settings,track_results,epoch);
+        % track_results = FLL_PLL_filter(settings,track_results,epoch);
+        % track_results = DLL_filter(settings,track_results,epoch);
     % else
         % track_results = PLL_2nd_order(settings,track_results,epoch);
         % track_results = DLL_2nd_order(settings,track_results,epoch);

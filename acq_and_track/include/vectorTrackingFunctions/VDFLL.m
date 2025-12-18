@@ -1,4 +1,4 @@
-function [track_results,codeFrequency,carrierFrequency] = VDFLL(settings,track_results,ephem,X,A,receiveTime,tau,rawPseudoranges,estPseudoranges)
+function [track_results,codeFrequency,carrierFrequency] = VDFLL(settings,track_results,ephem,X,A,receiveTime,tau,rawPseudoranges,estPseudoranges,correctedPseudoranges)
 %UNTITLED8 Summary of this function goes here
 %   Detailed explanation goes here
 arguments (Input)
@@ -11,6 +11,7 @@ arguments (Input)
     tau
     rawPseudoranges
     estPseudoranges
+    correctedPseudoranges
 end
 
 arguments (Output)
@@ -97,41 +98,56 @@ Fcarrier = -tempPseudorangeRates / settings.wave_length;
 nextX = A*X;
 nextReceiveTime = receiveTime + settings.T;
 
-% % calculate SV variables at next epoch
-% [nextSVPos, nextSVel, ~] = gpsL1satellitePos(ephem,0,estPseudoranges,nextReceiveTime);
-% los = sqrt((nextSVPos(:,1)-nextX(1)).^2 + (nextSVPos(:,2)-nextX(3)).^2 + (nextSVPos(:,3)-nextX(5)).^2);
-% ux = (nextSVPos(:,1) - nextX(1))./los;
-% uy = (nextSVPos(:,2) - nextX(3))./los;
-% uz = (nextSVPos(:,3) - nextX(5))./los;
-% % VFLL - pseudorange rates and carrier frequency
-% nextEstPseudorangeRates = (nextSVel(:,1)-nextX(2)).*ux + (nextSVel(:,2)-nextX(4)).*uy + (nextSVel(:,3)-nextX(6)).*uz + nextX(8);
-% carrierFrequency = settings.f_IF - (nextEstPseudorangeRates/settings.wave_length);
-% 
-% % VDLL - pseudoranges and code frequency
-% [nextSVPos, ~, nextClkBias] = gpsL1satellitePos(ephem,0,rawPseudoranges,nextReceiveTime);
-% nextEstPseudoranges = sqrt(((nextSVPos(:,1)-nextX(1)).^2 + (nextSVPos(:,2)-nextX(3)).^2 + (nextSVPos(:,3)-nextX(5)).^2)) + nextX(7) - settings.c*nextClkBias';
-% codeFrequency = settings.fc - ((nextEstPseudoranges-estPseudoranges)/(settings.chip_width*settings.T));
-% % codeFrequency = settings.fc * (1-(nextEstPseudoranges-estPseudoranges)/(settings.c*settings.T));
+if settings.dynamic_model == "constant_velocity"
 
-% calculate SV variables at next epoch
-[nextSVPos, nextSVel, ~] = gpsL1satellitePos(ephem,0,estPseudoranges,nextReceiveTime);
-los = sqrt((nextSVPos(:,1)-nextX(1)).^2 + (nextSVPos(:,2)-nextX(4)).^2 + (nextSVPos(:,3)-nextX(7)).^2);
-ux = (nextSVPos(:,1) - nextX(1))./los;
-uy = (nextSVPos(:,2) - nextX(4))./los;
-uz = (nextSVPos(:,3) - nextX(7))./los;
-% VFLL - pseudorange rates and carrier frequency
-nextEstPseudorangeRates = (nextSVel(:,1)-nextX(2)).*ux + (nextSVel(:,2)-nextX(5)).*uy + (nextSVel(:,3)-nextX(8)).*uz + nextX(11);
-carrierFrequency = settings.f_IF - (nextEstPseudorangeRates/settings.wave_length);
+    % calculate SV variables at next epoch
+    [nextSVPos, nextSVel, ~] = gpsL1satellitePos(ephem,0,estPseudoranges,nextReceiveTime);
+    los = sqrt((nextSVPos(:,1)-nextX(1)).^2 + (nextSVPos(:,2)-nextX(3)).^2 + (nextSVPos(:,3)-nextX(5)).^2);
+    ux = (nextSVPos(:,1) - nextX(1))./los;
+    uy = (nextSVPos(:,2) - nextX(3))./los;
+    uz = (nextSVPos(:,3) - nextX(5))./los;
+    % VFLL - pseudorange rates and carrier frequency
+    nextEstPseudorangeRates = (nextSVel(:,1)-nextX(2)).*ux + (nextSVel(:,2)-nextX(4)).*uy + (nextSVel(:,3)-nextX(6)).*uz + nextX(8);
+    carrierFrequency = settings.f_IF - (nextEstPseudorangeRates/settings.wave_length);
 
-% VDLL - pseudoranges and code frequency
-[nextSVPos, ~, nextClkBias] = gpsL1satellitePos(ephem,0,rawPseudoranges,nextReceiveTime);
-nextEstPseudoranges = sqrt(((nextSVPos(:,1)-nextX(1)).^2 + (nextSVPos(:,2)-nextX(4)).^2 + (nextSVPos(:,3)-nextX(7)).^2)) + nextX(10) - settings.c*nextClkBias';
-codeFrequency = settings.fc - ((nextEstPseudoranges-estPseudoranges)/(settings.chip_width*settings.T));
-% codeFrequency = settings.fc * (1-(nextEstPseudoranges-estPseudoranges)/(settings.c*settings.T));
+    % VDLL - pseudoranges and code frequency
+    [nextSVPos, ~, nextClkBias] = gpsL1satellitePos(ephem,0,rawPseudoranges,nextReceiveTime);
+    nextEstPseudoranges = sqrt(((nextSVPos(:,1)-nextX(1)).^2 + (nextSVPos(:,2)-nextX(3)).^2 + (nextSVPos(:,3)-nextX(5)).^2)) + nextX(7) - settings.c*nextClkBias';
+    codeFrequency = settings.fc - ((nextEstPseudoranges-estPseudoranges)/(settings.chip_width*settings.T));
+    % codeFrequency = settings.fc * (1-(nextEstPseudoranges-estPseudoranges)/(settings.c*settings.T));
+
+
+elseif settings.dynamic_model == "constant_acceleration"
+
+
+    % calculate SV variables at next epoch
+    [nextSVPos, nextSVel, nextClkBias] = gpsL1satellitePos(ephem,0,estPseudoranges,nextReceiveTime);
+    los = sqrt((nextSVPos(:,1)-nextX(1)).^2 + (nextSVPos(:,2)-nextX(4)).^2 + (nextSVPos(:,3)-nextX(7)).^2);
+    ux = (nextSVPos(:,1) - nextX(1))./los;
+    uy = (nextSVPos(:,2) - nextX(4))./los;
+    uz = (nextSVPos(:,3) - nextX(7))./los;
+
+    % VFLL - pseudorange rates and carrier frequency
+    nextEstPseudorangeRates = (nextSVel(:,1)-nextX(2)).*ux + (nextSVel(:,2)-nextX(5)).*uy + (nextSVel(:,3)-nextX(8)).*uz + nextX(11);
+    carrierFrequency = settings.f_IF - (nextEstPseudorangeRates/settings.wave_length);
+
+    % VDLL - pseudoranges and code frequency
+    % [nextSVPos, ~, nextClkBias] = gpsL1satellitePos(ephem,0,rawPseudoranges,nextReceiveTime);
+    nextEstPseudoranges = sqrt(((nextSVPos(:,1)-nextX(1)).^2 + (nextSVPos(:,2)-nextX(4)).^2 + (nextSVPos(:,3)-nextX(7)).^2)) + nextX(10) - settings.c*nextClkBias';
+    codeFrequency = settings.fc - ((nextEstPseudoranges-estPseudoranges)/(settings.chip_width*settings.T));
+    % codeFrequency = settings.fc * (1-(nextEstPseudoranges-estPseudoranges)/(settings.c*settings.T));
+
+
+end
+
+
+
+
 
 
 
 % these two are from Daniel's Thesis
-% codeFrequency = (settings.fc*settings.T - tau) ./ (nextReceiveTime-receiveTime);
 % carrierFrequency = (settings.f_IF - (nextEstPseudorangeRates')/settings.wave_length);
+% codeFrequency = (settings.fc*settings.T - tau) ./ (nextReceiveTime-receiveTime);
+
 end

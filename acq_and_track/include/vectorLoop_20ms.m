@@ -118,6 +118,10 @@ function [track_results,R,doppler,codeError,dopplerError,common_sample_number,lo
             CNO_dB = real(10*log10(track_results(SV).CN0(track_results(SV).epoch_iter-1)));
             CNO_new(SV) = 10.^(CNO_dB./10);
             % CNO_new(SV) = track_results(SV).CN0(track_results(SV).epoch_iter-1);
+
+            % CNO_dB = real(10*log10(track_results(SV).CN0_m2m4(track_results(SV).epoch_iter-1)));
+            % CNO_new(SV) = 10.^(CNO_dB./10);
+            % CNO_new(SV) = track_results(SV).CN0_m2m4(track_results(SV).epoch_iter-1);
         else
             CNO_new(SV) = 1;
         end

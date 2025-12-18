@@ -37,7 +37,7 @@ function [track_results,acq_results,settings] = runSDR(settings)
         fprintf('Scalar Results Loaded ... \n\n')
         load("acq_and_track\include\MATFiles\" + convertCharsToStrings(settings.load_track_results_name));
         if settings.plot_tracking
-            plot_tracking(settings,track_results);
+            plot_tracking(settings,track_results,length(track_results));
         end
     else
         fprintf('Begin Scalar Tracking ... \n\n')

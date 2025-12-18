@@ -94,6 +94,7 @@ settings.save_nav_results = false;
 settings.save_nav_results_name = 'nav_results_bs.mat';
 settings.load_nav_results_name = 'nav_results_bs.mat';
 
+settings.mri_truth_lla = [32.5862788968 -85.494375531376 194.811922722];
 
 
 

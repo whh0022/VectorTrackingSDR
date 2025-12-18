@@ -67,12 +67,14 @@ codeError = 0;
 nextX = A*X;
 nextReceiveTime = receiveTime + settings.T;
 
-nextClkBias = NaN(ch,1);
+% nextClkBias = NaN(ch,1);
 
-[nextSVPos, nextSVel, nextClkBias] = gpsL1satellitePos(ephem,0,rawPseudoranges,nextReceiveTime);
+[nextSVPos, ~, nextClkBias] = gpsL1satellitePos(ephem,0,rawPseudoranges,nextReceiveTime);
 
-nextEstPseudoranges = sqrt(((nextSVPos(:,1)-nextX(1)).^2 + (nextSVPos(:,2)-nextX(3)).^2 + (nextSVPos(:,3)-nextX(5)).^2)) + nextX(7) - settings.c*nextClkBias';
 
+% nextEstPseudoranges = sqrt(((nextSVPos(:,1)-nextX(1)).^2 + (nextSVPos(:,2)-nextX(3)).^2 + (nextSVPos(:,3)-nextX(5)).^2)) + nextX(7) - settings.c*nextClkBias';
+
+nextEstPseudoranges = sqrt(((nextSVPos(:,1)-nextX(1)).^2 + (nextSVPos(:,2)-nextX(4)).^2 + (nextSVPos(:,3)-nextX(7)).^2)) + nextX(10) - settings.c*nextClkBias';
 
 codeFrequency = settings.fc - ((nextEstPseudoranges-estPseudoranges)/(settings.chip_width*settings.T));
 

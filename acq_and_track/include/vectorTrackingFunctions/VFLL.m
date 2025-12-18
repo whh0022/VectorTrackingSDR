@@ -66,14 +66,19 @@ carrierFrequency = settings.f_IF - tempPseudorangeRates/settings.wave_length;
 nextX = A*X;
 nextReceiveTime = receiveTime + settings.T;
 
+% [nextSVPos, nextSVel, ~] = gpsL1satellitePos(ephem,0,estPseudoranges,nextReceiveTime);
+% los = sqrt((nextSVPos(:,1)-nextX(1)).^2 + (nextSVPos(:,2)-nextX(3)).^2 + (nextSVPos(:,3)-nextX(5)).^2);
+% ux = (nextSVPos(:,1) - nextX(1))./los;
+% uy = (nextSVPos(:,2) - nextX(3))./los;
+% uz = (nextSVPos(:,3) - nextX(5))./los;
+% tempPseudorangeRates = (nextSVel(:,1)-nextX(2)).*ux + (nextSVel(:,2)-nextX(4)).*uy + (nextSVel(:,3)-nextX(6)).*uz + nextX(8);
+
 [nextSVPos, nextSVel, ~] = gpsL1satellitePos(ephem,0,estPseudoranges,nextReceiveTime);
-
-los = sqrt((nextSVPos(:,1)-nextX(1)).^2 + (nextSVPos(:,2)-nextX(3)).^2 + (nextSVPos(:,3)-nextX(5)).^2);
+los = sqrt((nextSVPos(:,1)-nextX(1)).^2 + (nextSVPos(:,2)-nextX(4)).^2 + (nextSVPos(:,3)-nextX(7)).^2);
 ux = (nextSVPos(:,1) - nextX(1))./los;
-uy = (nextSVPos(:,2) - nextX(3))./los;
-uz = (nextSVPos(:,3) - nextX(5))./los;
-
-tempPseudorangeRates = (nextSVel(:,1)-nextX(2)).*ux + (nextSVel(:,2)-nextX(4)).*uy + (nextSVel(:,3)-nextX(6)).*uz + nextX(8);
+uy = (nextSVPos(:,2) - nextX(4))./los;
+uz = (nextSVPos(:,3) - nextX(7))./los;
+tempPseudorangeRates = (nextSVel(:,1)-nextX(2)).*ux + (nextSVel(:,2)-nextX(5)).*uy + (nextSVel(:,3)-nextX(8)).*uz + nextX(11);
 
 
 carrierFrequency = settings.f_IF - (tempPseudorangeRates/settings.wave_length);
